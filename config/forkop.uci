@@ -1,0 +1,202 @@
+config section 'brevo_direct'
+	option enabled '1'
+	option action 'bypass'
+	option destinations 'brevo.com
+.brevo.com
+sendinblue.com
+.sendinblue.com'
+
+config settings 'settings'
+	option config_version '2.0.0'
+	list dns_server '77.88.8.8'
+	list bootstrap_dns_server '77.88.8.8'
+	option dns_rewrite_ttl '60'
+	option dns_strategy 'prefer_ipv4'
+	option dns_detour_enabled '0'
+	option dns_timeout '10s'
+	list source_network_interfaces 'br-lan'
+	option enable_output_network_interface '0'
+	option enable_badwan_interface_monitoring '0'
+	option enable_yacd '0'
+	option disable_quic '0'
+	option bittorrent_direct '1'
+	option unified_delay '1'
+	option list_update_enabled '1'
+	option update_interval '1d'
+	option latency_test_url 'https://www.gstatic.com/generate_204'
+	option download_lists_via_proxy '0'
+	option warp_profiles_via_proxy '0'
+	option unmatched_dns_mode 'forkop'
+	option config_path '/etc/sing-box/config.json'
+	option cache_path '/tmp/sing-box/cache.db'
+	option log_level 'warn'
+
+config section 'ru_direct'
+	option enabled '1'
+	option action 'bypass'
+	option destinations '.ru
+.su
+.xn--p1ai'
+	list community_lists 'ru_only'
+
+config section 'ru_ip'
+	option enabled '1'
+	option action 'connection'
+	list rule_set_with_subnets 'https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-ru.srs'
+
+config section 'main'
+	option enabled '1'
+	option action 'connection'
+	option destinations '2ip.io
+2ip.me
+actions.githubusercontent.com
+api.github.com
+app.github.dev
+avatars.githubusercontent.com
+beeg.com
+cdn-telegram.org
+clickup.com
+codeload.github.com
+comments.app
+contest.com
+copilot-proxy.githubusercontent.com
+docker.com
+docker.io
+docker.pkg.github.com
+education.github.com
+fragment.com
+ghcr.io
+github.com
+github.community
+github.githubassets.com
+github.io
+githubpreview.dev
+gitlab-static.net
+graph.org
+jenkins.sprdns.com
+kafka-ui.perfectpanel.dev
+mailcatcher.perfectpanel.dev
+maven.pkg.github.com
+mobile-apps.home-assistant.io
+my.perfectpanel.dev
+nicegram.app
+npm.pkg.github.com
+nuget.pkg.github.com
+objects.githubusercontent.com
+panel.perfectpanel.dev
+perfectpanel.com
+perfectpanel.dev
+pinterest.com
+pma.perfectpanel.dev
+quiz.directory
+rabbit.perfectpanel.dev
+raw.githubusercontent.com
+registry.gitlab.com
+rubygems.pkg.github.com
+rutracker.org
+senko.digital
+sentry.io
+shtiher.perfectpanel.dev
+slack.com
+ssh.github.com
+superadmin.perfectpanel.dev
+t.me
+tdesktop.com
+teleg.xyz
+telega.one
+telegra.ph
+telegram-cdn.org
+telegram.ai
+telegram.asia
+telegram.biz
+telegram.cloud
+telegram.cn
+telegram.co
+telegram.com
+telegram.de
+telegram.dev
+telegram.dog
+telegram.eu
+telegram.fr
+telegram.host
+telegram.in
+telegram.info
+telegram.io
+telegram.jp
+telegram.me
+telegram.net
+telegram.org
+telegram.qa
+telegram.ru
+telegram.services
+telegram.solutions
+telegram.space
+telegram.team
+telegram.tech
+telegram.uk
+telegram.us
+telegram.website
+telegram.xyz
+telegramapp.org
+telegramdownload.com
+telesco.pe
+tg.dev
+tg.org
+tgram.org
+torg.org
+tx.me
+uploads.github.com
+user-images.githubusercontent.com
+usercontent.dev
+www.xv-ru.com
+zoom.com
+zoom.us
+102.132.96.0/20
+129.134.0.0/17
+149.154.160.0/20
+157.240.0.0/16
+173.252.64.0/18
+178.62.54.5
+179.60.192.0/22
+185.60.216.0/22
+185.76.151.0/24
+185.89.216.0/22
+3.164.206.48
+31.13.24.0/21
+31.13.64.0/18
+51.91.169.50
+69.171.224.0/19
+87.98.131.21
+91.105.192.0/23
+91.108.12.0/22
+91.108.16.0/22
+91.108.20.0/22
+91.108.4.0/22
+91.108.56.0/22
+91.108.8.0/22
+95.161.64.0/20'
+	list community_lists 'ru_blocked_all'
+	list community_lists 'ai'
+	list community_lists 'google_play'
+	list community_lists 'github'
+	list fully_routed_ips '__LAN_CIDR__'
+
+config subscription_url
+	option section 'main'
+	option url '__SUB_URL__'
+	option tag 'mainboss'
+	option subscription_update_enabled '1'
+	option subscription_update_interval '1h'
+	option download_via_proxy_enabled '0'
+	option server_filter_mode 'exclude'
+	option exclude_regex '(?i)russia|росси|🇷🇺'
+
+config urltest
+	option section 'main'
+	option name 'Auto'
+	option server_filter_mode 'all'
+
+config section_interface
+	option section 'ru_ip'
+	option name '__WAN_DEVICE__'
+
