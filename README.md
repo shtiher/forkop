@@ -27,11 +27,11 @@ sh /tmp/i.sh --full     # то же + установить Forkop с этало�
 
 **naive** — служба `naiveproxy`, `/usr/bin/naive*`, `/etc/naiveproxy/`, страница LuCI, строки в `/etc/sysupgrade.conf`, SSH-ключи Home Assistant с `command="/usr/bin/naive-ha"`, старый конфиг naive в `/usr/bin/config.json`.
 
-**podkop** — пакеты `podkop`, `luci-app-podkop`, `luci-i18n-podkop-*`, пакет `sing-box`, если он больше никому не нужен, файлы и конфиги podkop; настройки dnsmasq, которые менял podkop (`server 127.0.0.42`, `noresolv`, `cachesize`, `podkop_*`); nft-таблица `PodkopTable`, `ip rule` и таблица 105, строка `podkop` в `/etc/iproute2/rt_tables`. Таблицу 105 использует и Forkop, поэтому при установленном Forkop её правила не трогаются.
+**podkop** — пакеты `podkop`, `luci-app-podkop`, `luci-i18n-podkop-*`, пакет `sing-box` вместе с его конфигами, если он больше никому не нужен, файлы и конфиги podkop; настройки dnsmasq, которые менял podkop (`server 127.0.0.42`, `noresolv`, `cachesize`, `podkop_*`) — только в секциях, которых podkop касался; nft-таблица `PodkopTable`, `ip rule` и таблица 105, строка `podkop` в `/etc/iproute2/rt_tables`. Forkop — форк podkop с той же таблицей 105 и тем же DNS-адресом 127.0.0.42, поэтому при установленном Forkop таблица 105 и dnsmasq не трогаются.
 
 **cron** — задачи `naive-failover`, `naive-watchdog.sh`, `podkop list_update` во всех `/etc/crontabs/*`.
 
-**сеть и firewall** — include'ы `pbr`/`homeproxy` от удалённых пакетов, зоны без живых сетей с их форвардингами и правилами, интерфейсы `proto none` без устройства (вроде `tun0`). Перед перезагрузкой — `fw4 check`, при ошибке firewall и network возвращаются из бэкапа.
+**сеть и firewall** — include'ы `pbr`/`homeproxy` от удалённых пакетов, зоны без живых сетей с их форвардингами и правилами, интерфейсы `proto none` без устройства и без привязки к Wi-Fi в `/etc/config/wireless` (вроде `tun0`). Перед перезагрузкой — `fw4 check`, при ошибке firewall и network возвращаются из бэкапа.
 
 ## Эталонный конфиг Forkop
 

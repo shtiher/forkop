@@ -76,9 +76,11 @@ pkg_install() {
 # пакеты, которым нужен $1, кроме перечисленных в $2 (regex)
 pkg_dependents() {
 	if [ "$PM" = apk ]; then
-		apk info -r "$1" 2>/dev/null | tail -n +2 | awk 'NF {print $1}'
+		# apk печатает имена с версией: podkop-0.7.10-r1
+		apk info -r "$1" 2>/dev/null | tail -n +2 | awk 'NF {print $1}' | sed -E 's/-[0-9][^-]*-r[0-9]+$//'
 	else
-		opkg whatdepends "$1" 2>/dev/null | awk '/depends on/ {print $1}'
+		# первая строка opkg — заголовок «What depends on root set»
+		opkg whatdepends "$1" 2>/dev/null | awk '/depends on/ && $1 != "What" {print $1}'
 	fi | grep -vE "${2:-^$}"
 }
 
@@ -234,19 +236,32 @@ podkop_stop() {
 	return 0
 }
 
-# dnsmasq: вернуть то, что podkop менял (он хранит прежние значения в podkop_*)
+# dnsmasq: вернуть то, что podkop менял (он хранит прежние значения в podkop_*).
+# 127.0.0.42 — адрес DNS и у Forkop 1.x, поэтому при установленном Forkop dnsmasq не трогаем.
 dnsmasq_dirty() {
 	uci -q show dhcp | grep -qE "\.podkop_|\.server=.*127\.0\.0\.42"
 }
 dnsmasq_fix() {
-	local s pn pc
+	local s pn pc had
 	for s in $(uci -q show dhcp | sed -n 's/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p'); do
 		pn=$(uci -q get "dhcp.$s.podkop_noresolv")
 		pc=$(uci -q get "dhcp.$s.podkop_cachesize")
+		had=0
+		uci -q get "dhcp.$s.server" | grep -q '127\.0\.0\.42' && had=1
+		# секции, которых podkop не касался, остаются как есть
+		[ -n "$pn$pc" ] || [ "$had" = 1 ] || continue
 		uci -q del_list "dhcp.$s.server=127.0.0.42"
-		if [ -n "$pn" ]; then uci set "dhcp.$s.noresolv=$pn"; else uci -q delete "dhcp.$s.noresolv"; fi
+		if [ -n "$pn" ]; then
+			uci set "dhcp.$s.noresolv=$pn"
+		elif [ "$(uci -q get "dhcp.$s.noresolv")" = 1 ]; then
+			uci -q delete "dhcp.$s.noresolv"
+		fi
 		# 0 podkop записывает поверх своего же значения: тогда возвращаем умолчание OpenWrt
-		if [ -n "$pc" ] && [ "$pc" != 0 ]; then uci set "dhcp.$s.cachesize=$pc"; else uci -q delete "dhcp.$s.cachesize"; fi
+		if [ -n "$pc" ] && [ "$pc" != 0 ]; then
+			uci set "dhcp.$s.cachesize=$pc"
+		elif [ -n "$pc" ] || [ "$(uci -q get "dhcp.$s.cachesize")" = 0 ]; then
+			uci -q delete "dhcp.$s.cachesize"
+		fi
 		uci -q delete "dhcp.$s.podkop_noresolv"
 		uci -q delete "dhcp.$s.podkop_cachesize"
 	done
@@ -283,27 +298,36 @@ singbox_user_remove() {
 
 clean_podkop() {
 	step "podkop"
-	local pkgs files deps
+	local pkgs files deps sb_gone
 	pkgs=$(podkop_packages)
 	[ -x /etc/init.d/podkop ] && act "остановить podkop (штатно восстанавливает dnsmasq) и отключить автозапуск" podkop_stop
 	# shellcheck disable=SC2086
 	[ -n "$pkgs" ] && act "удалить пакеты: $(echo $pkgs)" pkg_remove $pkgs
+	sb_gone=1
 	if pkg_installed sing-box; then
 		deps=$(pkg_dependents sing-box '^(podkop|luci-app-podkop|luci-i18n-podkop-.+)$')
 		if [ -z "$deps" ]; then
 			act "удалить пакет sing-box (больше никому не нужен)" pkg_remove sing-box
 		else
-			note "sing-box оставлен, он нужен: $(echo $deps)"
+			note "sing-box оставлен вместе с его конфигами, он нужен: $(echo $deps)"
+			sb_gone=0
 		fi
 	fi
 	files=$(existing $PODKOP_FILES)
-	forkop_installed || files="$files $(existing $SINGBOX_FILES)"
+	# конфиги sing-box — только если его пакет уходит и их не использует Forkop
+	! forkop_installed && [ "$sb_gone" = 1 ] && files="$files $(existing $SINGBOX_FILES)"
 	files=$(echo $files)
 	# shellcheck disable=SC2086
 	[ -n "$files" ] && act "удалить файлы: $files" remove_paths $files
-	grep -q '^sing-box:' /etc/passwd 2>/dev/null && ! pkg_list | grep -q '^sing-box' &&
+	grep -q '^sing-box:' /etc/passwd 2>/dev/null && [ "$sb_gone" = 1 ] && ! pkg_list | grep -q '^sing-box-' &&
 		act "удалить системного пользователя и группу sing-box" singbox_user_remove
-	dnsmasq_dirty && act "dnsmasq: вернуть noresolv/cachesize, убрать server 127.0.0.42 и podkop_*" dnsmasq_fix
+	if dnsmasq_dirty; then
+		if forkop_installed; then
+			note "dnsmasq ссылается на 127.0.0.42, но Forkop установлен и сам управляет dnsmasq — не трогаю"
+		else
+			act "dnsmasq: вернуть noresolv/cachesize, убрать server 127.0.0.42 и podkop_*" dnsmasq_fix
+		fi
+	fi
 	if nft list table inet PodkopTable >/dev/null 2>&1 || [ -n "$(podkop_rules)" ] ||
 		grep -qE '[[:space:]]podkop$' /etc/iproute2/rt_tables 2>/dev/null; then
 		act "маршрутизация: удалить nft PodkopTable, ip rule и таблицу 105 podkop, строку в rt_tables" routing_fix
@@ -350,9 +374,12 @@ fw_orphan_zones() {
 	done
 }
 
-# интерфейс без протокола и без устройства (остатки туннелей вроде tun0)
+# интерфейс без протокола и без устройства (остатки туннелей вроде tun0); устройство Wi-Fi-сети
+# без IP назначает /etc/config/wireless, такие интерфейсы живые
 net_orphan() {
-	[ "$(uci -q get "network.$1.proto")" = none ] && [ -z "$(uci -q get "network.$1.device")$(uci -q get "network.$1.ifname")" ]
+	[ "$(uci -q get "network.$1.proto")" = none ] &&
+		[ -z "$(uci -q get "network.$1.device")$(uci -q get "network.$1.ifname")" ] &&
+		! uci -q show wireless | grep -qE "\.network='([^']* )?$1( [^']*)?'$"
 }
 net_orphans() {
 	local s
