@@ -120,18 +120,29 @@ wan_device() {
 
 # --- эталонный конфиг ------------------------------------------------------------------------
 
-# Текущий конфиг Forkop без секретов и привязки к роутеру.
+# Секции, которые нужны только на роутере, где снимается эталон: --export их пропускает
+# вместе с их подписками, ссылками, URLTest и интерфейсами.
+LOCAL_SECTIONS="brevo_direct"
+
+# Текущий конфиг Forkop без секретов, привязки к роутеру и локальных секций.
 export_config() {
 	local lan wan
 	lan=$(lan_cidr) wan=$(wan_device)
-	uci export forkop | awk -v lan="$lan" -v wan="$wan" '
+	uci export forkop | awk -v lan="$lan" -v wan="$wan" -v local_sections="$LOCAL_SECTIONS" '
+		BEGIN { n = split(local_sections, l, " "); for (i = 1; i <= n; i++) skip[l[i]] = 1 }
+		function flush() { if (block != "" && !drop) printf "%s", block; block = ""; drop = 0 }
 		/^package / { next }
-		/^config / { type = $2 }
+		/^config / {
+			flush(); type = $2; name = $3; gsub(/'\''/, "", name)
+			if (name in skip) drop = 1
+		}
+		/^[[:space:]]*option section / { s = $3; gsub(/'\''/, "", s); if (s in skip) drop = 1 }
 		type == "subscription_url" && /^[[:space:]]*list header / { next }
-		type == "subscription_url" && /^[[:space:]]*option url / { print "\toption url '\''__SUB_URL__'\''"; next }
-		/^[[:space:]]*list fully_routed_ips / && index($0, "'\''" lan "'\''") { print "\tlist fully_routed_ips '\''__LAN_CIDR__'\''"; next }
-		type == "section_interface" && /^[[:space:]]*option name / && index($0, "'\''" wan "'\''") { print "\toption name '\''__WAN_DEVICE__'\''"; next }
-		{ print }
+		type == "subscription_url" && /^[[:space:]]*option url / { $0 = "\toption url '\''__SUB_URL__'\''" }
+		/^[[:space:]]*list fully_routed_ips / && index($0, "'\''" lan "'\''") { $0 = "\tlist fully_routed_ips '\''__LAN_CIDR__'\''" }
+		type == "section_interface" && /^[[:space:]]*option name / && index($0, "'\''" wan "'\''") { $0 = "\toption name '\''__WAN_DEVICE__'\''" }
+		{ block = block $0 "\n" }
+		END { flush() }
 	' | sed '1{/^$/d}'
 }
 
