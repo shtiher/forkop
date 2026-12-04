@@ -95,13 +95,19 @@ existing() { for p in $*; do exists "$p" && echo "$p"; done; }
 # --- сеть роутера ----------------------------------------------------------------------------
 
 lan_cidr() {
-	local addr mask
+	local addr mask NETWORK='' PREFIX=''
+	# 24.10: ipaddr + netmask; 25.12: ipaddr '192.168.1.1/24'
 	addr=$(uci -q get network.lan.ipaddr | awk '{print $1}')
 	mask=$(uci -q get network.lan.netmask)
-	case "$addr" in */*) mask=${addr#*/}; addr=${addr%/*} ;; esac
 	[ -n "$addr" ] || return 1
-	eval "$(/bin/ipcalc.sh "$addr" "${mask:-255.255.255.0}")"
-	echo "$NETWORK/$PREFIX"
+	case "$addr" in
+	*/*) eval "$(/bin/ipcalc.sh "$addr" 2>/dev/null)" ;;
+	*) case "${mask:-24}" in
+		*.*) eval "$(/bin/ipcalc.sh "$addr" "$mask" 2>/dev/null)" ;;
+		*) eval "$(/bin/ipcalc.sh "$addr/${mask:-24}" 2>/dev/null)" ;;
+		esac ;;
+	esac
+	echo "$NETWORK/$PREFIX" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$'
 }
 
 wan_device() {
@@ -530,7 +536,12 @@ install_forkop() {
 if [ "$APPLY" = 0 ]; then
 	echo "Просмотр: ничего не меняется. Реальный запуск: --clean (очистка) или --full (очистка + Forkop)."
 else
-	[ "$MODE" = full ] && ask_sub
+	if [ "$MODE" = full ]; then
+		# всё, без чего Forkop не настроить, проверяем до того, как что-то удалить
+		[ -n "$(lan_cidr)" ] || die "не удалось определить подсеть LAN (network.lan) — ничего не изменено"
+		[ -n "$(wan_device)" ] || die "не удалось определить устройство WAN — ничего не изменено"
+		ask_sub
+	fi
 	step "бэкап"
 	backup
 fi
